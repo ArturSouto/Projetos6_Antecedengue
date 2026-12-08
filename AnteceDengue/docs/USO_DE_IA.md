@@ -100,3 +100,7 @@ O Claude Code auditou o repositório contra a especificação: tornou o `docker 
 ### 03/12/2026: identificação, licença e artefatos do MLflow
 
 O Claude Code incluiu no README a identificação (integrantes e site informados pelo grupo), a descrição, a estrutura de pastas e as licenças; criou o `LICENSE` (MIT); corrigiu o nome do professor; e criou `src/mlflow_artefatos.py` para anexar artefatos existentes ao MLflow sem retreinar, com o mesmo registro no `seed-mlflow`.
+
+### 08/12/2026: integração com o projeto de Embarcados (Projeto 6)
+
+O Claude Code juntou este projeto e o de Sistemas Embarcados no repositório do Projeto 6, acrescentou no dashboard o botão que abre o painel da estação IoT (`EMBARCADOS_URL`, padrão `http://localhost:8010`) e, no painel do Embarcados, o botão de volta; fez o login do dashboard ser lembrado por 8 h num cookie assinado (`app/auth.py`), com testes do token. O Claude Code testou no navegador a ida e a volta entre os dois painéis sem novo login e o "Sair"; falta a verificação do humano.

@@ -123,6 +123,7 @@ src/ (config.py, dados, features, rótulos, validação, modelos, treino, predi�
 ## Decisões do dashboard: identidade e login
 - Marca: logo SVG próprio (`app/assets/logo.svg`, gota com tendência de alta e ondas de alerta) embutido no HTML; cabeçalho em verde-azulado profundo com o nome "AnteceDengue". Sem fontes nem imagens externas.
 - Login (`app/auth.py`): usuário e senha só do ambiente (`DASHBOARD_USER`, `DASHBOARD_PASSWORD`, no `.env`). Sem credenciais válidas, ou com a senha de exemplo, o acesso fica fechado (nunca aberto). Comparação em tempo constante e bloqueio de 30 s após 5 falhas por sessão. Protege só a interface; a API continua aberta na porta 8000.
+- Sessão lembrada (Projeto 6, botão de ida e volta com o painel do Embarcados): depois do login o navegador guarda o cookie `antecedengue_sessao` = "usuário|expiração|HMAC-SHA256", com chave derivada de `DASHBOARD_PASSWORD`, por 8 h (`SESSION_TTL_SECONDS`). Reabrir o dashboard nesse prazo não pede login; trocar a senha invalida os cookies; "Sair" apaga o cookie e a sessão não volta a usá-lo. O cookie é gravado por script (não é HttpOnly) e, em localhost, é visível também para outras portas do mesmo host.
 - `.gitignore` tem a seção "# Embarcados e segredos" (secrets.h, .pio/, .env.*, *.bak; as regras de secrets.h e .pio/ são só precaução); `.env.example` continua versionado.
 
 ## Limitações conhecidas

@@ -5,17 +5,23 @@ Projeto 6 da CESAR School (2026.2). Aqui estão juntos os dois trabalhos do Ante
 - **[AnteceDengue/](AnteceDengue/)**, parte de Machine Learning: prevê o risco de dengue (baixo, médio ou alto) da semana seguinte em cada um dos 94 bairros do Recife. Usa RandomForest, MLflow, Airflow, MQTT, Postgres, uma API em FastAPI e um dashboard em Streamlit.
 - **[Embarcados_AnteceDengue/](Embarcados_AnteceDengue/)**, parte de Sistemas Embarcados: estação com ESP32 e FreeRTOS que mede temperatura, umidade e chuva, acende um semáforo de risco e manda os dados por MQTT (IPv6) para um painel em tempo real, com alertas no celular.
 
-A primeira tela é o dashboard do AnteceDengue. Logo abaixo do cabeçalho tem o botão "Ir para o painel da estação IoT (Sistemas Embarcados)", que abre o painel da estação.
+A primeira tela é o dashboard do AnteceDengue. Logo abaixo do cabeçalho tem o botão "Ir para o painel da estação IoT (Sistemas Embarcados)", que abre o painel da estação em outra aba. No painel do Embarcados, o botão "Voltar ao AnteceDengue (ML)" traz de volta para o dashboard. O login do dashboard fica lembrado por 8 horas, então dá para ir e voltar sem digitar a senha de novo.
 
 ```
 ESP32 / estação simulada --MQTT--> Mosquitto --> ingestor --> Postgres --> API --> dashboard (8501)
                                        |                                              |
-                                       +--> painel do Embarcados (8010) <---- botão ---+
+                                       +--> painel do Embarcados (8010) <-- botões --+
 ```
 
 ## Como rodar
 
-Precisa do Docker Desktop aberto (com "Engine running" no rodapé), de uns 5 GB livres em disco e de Python instalado, só para gerar o `.env`.
+Precisa do Docker Desktop aberto (com "Engine running" no rodapé), de uns 5 GB livres em disco, de Git e de Python instalado (só para gerar o `.env`). Os comandos abaixo são para o PowerShell do Windows e rodam na pasta do projeto.
+
+0. Baixar o projeto:
+   ```powershell
+   git clone https://github.com/ArturSouto/Projetos6_Antecedengue.git
+   cd Projetos6_Antecedengue
+   ```
 
 1. Gerar o `.env` com as senhas (só na primeira vez). Ele fica fora do git.
    ```powershell
@@ -32,13 +38,18 @@ Precisa do Docker Desktop aberto (com "Engine running" no rodapé), de uns 5 GB 
    ```
    O `--build` só é necessário na primeira vez ou depois de mexer no código. Nas outras vezes use `--no-build`, que sobe em poucos segundos.
 
-3. Abrir http://localhost:8501 e entrar com o usuário `g15`. A senha é o valor de `DASHBOARD_PASSWORD` no `AnteceDengue/.env`.
+3. Abrir http://localhost:8501 e entrar com o usuário `g15`. A senha é o valor de `DASHBOARD_PASSWORD` no `AnteceDengue/.env` (cada pessoa que roda o `setup_env.py` ganha uma senha diferente). O login vale por 8 horas nesse navegador; o botão "Sair" encerra antes disso.
 
 4. Desligar quando terminar:
    ```powershell
    docker compose stop
    ```
-   Para religar, use o mesmo comando do passo 2 trocando `--build` por `--no-build`.
+   Isso só desliga os serviços, nada é apagado. Para liberar também a memória do Docker, feche o Docker Desktop (ou rode `docker desktop stop`).
+
+   Para religar, abra o Docker Desktop, espere o "Engine running" e rode, na pasta `Projetos6_Antecedengue`:
+   ```powershell
+   docker compose up -d --no-build mosquitto postgres mlflow seed-mlflow ingestor sensor-sim sensor-agg api dashboard embarcados
+   ```
 
 ### Endereços
 
@@ -49,6 +60,14 @@ Precisa do Docker Desktop aberto (com "Engine running" no rodapé), de uns 5 GB 
 | http://localhost:8000/docs | Documentação da API |
 | http://localhost:5000 | MLflow |
 | http://localhost:8080 | Airflow (só subindo tudo; o login está em `AIRFLOW_ADMIN_USER` e `AIRFLOW_ADMIN_PASSWORD` no `.env`) |
+
+## Sem a placa
+
+O painel do Embarcados abre normalmente sem a placa, mostrando "Aguardando dados" e "Estação offline". Para ver dados chegando, dá para usar o simulador de estação do projeto do Embarcados (precisa do `paho-mqtt`):
+
+```powershell
+python Embarcados_AnteceDengue/applications/tools/simulate_station.py --station rec02 --interval 3
+```
 
 ## Com a placa (ESP32)
 
@@ -61,13 +80,14 @@ pip install -r requirements.txt
 $env:PORT = "8010"; $env:MQTT_HOST = "localhost"; python main.py
 ```
 
-Placa, PC e celular precisam estar na mesma rede Wi-Fi de 2,4 GHz. Como gravar o firmware e configurar o Wi-Fi e os alertas está no [README do Embarcados](Embarcados_AnteceDengue/README.md).
+Placa, PC e celular precisam estar na mesma rede Wi-Fi de 2,4 GHz. Rede com página de login (como o Wi-Fi da faculdade costuma ser) não funciona com o ESP32; nesse caso use o roteador do celular. Se a rede mudar, o nome e a senha precisam ser trocados no `secrets.h` e o firmware gravado de novo. Como gravar o firmware e configurar o Wi-Fi e os alertas está no [README do Embarcados](Embarcados_AnteceDengue/README.md).
 
 ## Problemas que já aconteceram
 
 - **O Docker travou ou deu "input/output error" no build:** foi falta de espaço em disco. `docker builder prune -af` apaga o que sobrou dos builds. Também vale colocar um limite em Settings > Resources > Advanced > Disk usage limit no Docker Desktop (15 GB, por exemplo).
 - **PC lento com o Docker ligado:** os serviços usam por volta de 1,2 GB de RAM. Se faltar memória, o Windows começa a usar o disco (`pagefile.sys`). Use a versão sem o Airflow e rode `docker compose stop` ao terminar.
 - **"Não consegui falar com a API" no dashboard:** a API demora uns 30 segundos para subir. Espere e recarregue a página. `docker compose ps` mostra como está cada serviço.
+- **O botão "Voltar ao AnteceDengue (ML)" não aparece no painel do Embarcados:** o navegador está mostrando a versão antiga guardada. Aperte Ctrl+F5 na página.
 - **Porta ocupada:** as portas do AnteceDengue podem ser trocadas no `AnteceDengue/.env` (`API_HOST_PORT`, `DASHBOARD_HOST_PORT`, `AIRFLOW_HOST_PORT`...). O painel do Embarcados tem que continuar na 8010, porque é esse o endereço que o botão do dashboard abre.
 
 ## Estrutura

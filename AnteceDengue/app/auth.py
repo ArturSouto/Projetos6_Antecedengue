@@ -2,13 +2,17 @@
 
 As credenciais vêm só do ambiente (DASHBOARD_USER e DASHBOARD_PASSWORD, definidas no .env). Sem credenciais
 válidas o acesso fica fechado: não existe senha padrão nem modo aberto. É uma barreira da interface do
-dashboard; a API continua com as regras dela. A sessão vale enquanto a aba do navegador ficar aberta.
+dashboard; a API continua com as regras dela. Depois do login, o navegador guarda um cookie assinado (HMAC com
+chave derivada da senha) que vale por SESSION_TTL_SECONDS; reabrir o dashboard nesse prazo não pede login de novo.
+Trocar DASHBOARD_PASSWORD invalida os cookies antigos; "Sair" apaga o cookie.
 """
+import hashlib
 import hmac
 import os
 import time
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from app import ui
 
@@ -18,6 +22,10 @@ LOCK_KEY = "auth_locked_until"
 MAX_FAILS = 5
 LOCK_SECONDS = 30
 PLACEHOLDER_PREFIXES = ("troque", "gere", "change", "changeme")
+SESSION_COOKIE = "antecedengue_sessao"
+SESSION_TTL_SECONDS = 8 * 3600
+COOKIE_PENDING_KEY = "auth_cookie_pending"
+LOGGED_OUT_KEY = "auth_logged_out"
 
 
 def auth_disabled() -> bool:
@@ -41,13 +49,59 @@ def check_credentials(usuario: str, senha: str, esperado: tuple[str, str]) -> bo
     return usuario_ok and senha_ok
 
 
+def _cookie_key(esperado: tuple[str, str]) -> bytes:
+    return hashlib.sha256(b"antecedengue-cookie:" + esperado[1].encode("utf-8")).digest()
+
+
+def make_session_token(esperado: tuple[str, str], agora: float | None = None) -> str:
+    """Token "usuário|expiração|assinatura" para o cookie de sessão."""
+    expira = int((time.time() if agora is None else agora) + SESSION_TTL_SECONDS)
+    corpo = f"{esperado[0]}|{expira}"
+    assinatura = hmac.new(_cookie_key(esperado), corpo.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{corpo}|{assinatura}"
+
+
+def session_token_user(token: str | None, esperado: tuple[str, str] | None, agora: float | None = None) -> str | None:
+    """Usuário do token se a assinatura bater, o usuário for o configurado e o prazo não tiver vencido."""
+    if not token or esperado is None:
+        return None
+    partes = token.split("|")
+    if len(partes) != 3 or not partes[1].isdigit():
+        return None
+    usuario, expira, assinatura = partes
+    certa = hmac.new(_cookie_key(esperado), f"{usuario}|{expira}".encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(assinatura.encode("utf-8"), certa.encode("utf-8")):
+        return None
+    if usuario != esperado[0] or int(expira) < (time.time() if agora is None else agora):
+        return None
+    return usuario
+
+
+def _write_cookie(valor: str, max_age: int) -> None:
+    """Grava (ou apaga, com max_age 0) o cookie de sessão no navegador por um script invisível."""
+    script = (f"<script>(window.parent||window).document.cookie = '{SESSION_COOKIE}={valor}; path=/; "
+              f"max-age={max_age}; SameSite=Lax';</script>")
+    components.html(script, height=0)
+
+
+def _cookie_user(esperado: tuple[str, str] | None) -> str | None:
+    if st.session_state.get(LOGGED_OUT_KEY):
+        return None
+    try:
+        token = st.context.cookies.get(SESSION_COOKIE)
+    except Exception:
+        return None
+    return session_token_user(token, esperado)
+
+
 def is_authenticated() -> bool:
     return bool(st.session_state.get(SESSION_KEY))
 
 
 def logout() -> None:
-    for chave in (SESSION_KEY, FAILS_KEY, LOCK_KEY):
+    for chave in (SESSION_KEY, FAILS_KEY, LOCK_KEY, COOKIE_PENDING_KEY):
         st.session_state.pop(chave, None)
+    st.session_state[LOGGED_OUT_KEY] = True
 
 
 def seconds_locked(agora: float | None = None) -> int:
@@ -65,6 +119,8 @@ def register_failure(agora: float | None = None) -> None:
 
 def login_page(esperado: tuple[str, str] | None) -> None:
     """Tela de entrada: marca, formulário e aviso de uso. Chama st.stop() no fim."""
+    if st.session_state.get(LOGGED_OUT_KEY):
+        _write_cookie("", 0)
     _, centro, _ = st.columns([1, 1.15, 1])
     with centro:
         ui.render('<div class="login-brand">' + ui.logo_mark(84) + '<div class="login-title">' + ui.wordmark()
@@ -86,6 +142,8 @@ def login_page(esperado: tuple[str, str] | None) -> None:
                     if check_credentials(usuario, senha, esperado):
                         st.session_state[SESSION_KEY] = esperado[0]
                         st.session_state[FAILS_KEY] = 0
+                        st.session_state[COOKIE_PENDING_KEY] = make_session_token(esperado)
+                        st.session_state.pop(LOGGED_OUT_KEY, None)
                         st.rerun()
                     register_failure()
                     st.error("Usuário ou senha incorretos.")
@@ -97,8 +155,16 @@ def require_login() -> str:
     if auth_disabled():
         return ""
     if is_authenticated():
+        pendente = st.session_state.pop(COOKIE_PENDING_KEY, None)
+        if pendente:
+            _write_cookie(pendente, SESSION_TTL_SECONDS)
         return st.session_state[SESSION_KEY]
-    login_page(configured_credentials())
+    esperado = configured_credentials()
+    usuario = _cookie_user(esperado)
+    if usuario:
+        st.session_state[SESSION_KEY] = usuario
+        return usuario
+    login_page(esperado)
     return ""
 
 

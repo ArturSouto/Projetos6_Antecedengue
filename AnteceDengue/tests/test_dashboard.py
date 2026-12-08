@@ -604,3 +604,29 @@ def test_horario_de_recife_converte_de_utc():
     assert data.format_datetime("2026-11-26T02:30:00Z") == "25/11/2026 23:30"
     assert data.format_datetime(pd.Timestamp("2026-12-03 03:00", tz="UTC")) == "03/12/2026 00:00"
     assert data.format_datetime(None) == "sem registro"
+
+
+def test_token_de_sessao_valido_volta_o_usuario():
+    from app import auth
+    esperado = ("g15", "segredo123")
+    token = auth.make_session_token(esperado, agora=1000)
+    assert auth.session_token_user(token, esperado, agora=1000 + auth.SESSION_TTL_SECONDS - 1) == "g15"
+
+
+def test_token_de_sessao_vencido_ou_adulterado_nao_entra():
+    from app import auth
+    esperado = ("g15", "segredo123")
+    token = auth.make_session_token(esperado, agora=1000)
+    assert auth.session_token_user(token, esperado, agora=1000 + auth.SESSION_TTL_SECONDS + 1) is None
+    usuario, expira, assinatura = token.split("|")
+    assert auth.session_token_user(f"{usuario}|{int(expira) + 9999}|{assinatura}", esperado, agora=1000) is None
+    assert auth.session_token_user(f"outro|{expira}|{assinatura}", esperado, agora=1000) is None
+    assert auth.session_token_user("lixo", esperado, agora=1000) is None
+    assert auth.session_token_user(None, esperado, agora=1000) is None
+    assert auth.session_token_user(token, None, agora=1000) is None
+
+
+def test_trocar_a_senha_invalida_o_token_de_sessao():
+    from app import auth
+    token = auth.make_session_token(("g15", "senha-antiga1"), agora=1000)
+    assert auth.session_token_user(token, ("g15", "senha-nova1"), agora=1000) is None
