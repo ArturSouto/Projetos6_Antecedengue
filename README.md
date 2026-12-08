@@ -1,49 +1,120 @@
-# Projetos6_Antecedengue
+# AnteceDengue - Projeto 6 (G15)
 
-Repositório do Projeto 6 (G15, CESAR School) que junta os dois trabalhos do AnteceDengue:
+Projeto 6 da CESAR School (2026.2). Aqui estão juntos os dois trabalhos do AnteceDengue:
 
-| Pasta | O que é | Tela |
-|---|---|---|
-| [`AnteceDengue/`](AnteceDengue/) | Machine Learning e MLOps: modelo de risco de dengue por bairro, MLflow, Airflow, MQTT, Postgres, API FastAPI e dashboard Streamlit | **Tela principal** (abre primeiro), http://localhost:8501 |
-| [`Embarcados_AnteceDengue/`](Embarcados_AnteceDengue/) | Sistemas Embarcados: estação ESP32 com FreeRTOS, semáforo de risco, MQTT/IPv6, servidor FastAPI + SQLite e painel em tempo real | Painel da estação, http://localhost:8010 |
+- **[AnteceDengue/](AnteceDengue/)**, parte de Machine Learning: prevê o risco de dengue (baixo, médio ou alto) da semana seguinte em cada um dos 94 bairros do Recife. Usa RandomForest, MLflow, Airflow, MQTT, Postgres, uma API em FastAPI e um dashboard em Streamlit.
+- **[Embarcados_AnteceDengue/](Embarcados_AnteceDengue/)**, parte de Sistemas Embarcados: estação com ESP32 e FreeRTOS que mede temperatura, umidade e chuva, acende um semáforo de risco e manda os dados por MQTT (IPv6) para um painel em tempo real, com alertas no celular.
 
-O código das duas pastas é o original de cada projeto. A única mudança é um botão no cabeçalho do dashboard do
-AnteceDengue, **"Ir para o painel da estação IoT (Sistemas Embarcados)"**, que abre o painel do Embarcados em outra aba.
-O endereço vem da variável `EMBARCADOS_URL` (padrão `http://localhost:8010`).
+A primeira tela é o dashboard do AnteceDengue. Logo abaixo do cabeçalho tem o botão "Ir para o painel da estação IoT (Sistemas Embarcados)", que abre o painel da estação.
 
-## Subir tudo com um comando
-1. Crie `AnteceDengue/.env` a partir de `AnteceDengue/.env.example` (ou rode `python AnteceDengue/scripts/setup_env.py`).
-2. Na raiz deste repositório:
-   ```bash
-   docker compose up --build -d
+```
+ESP32 / estação simulada --MQTT--> Mosquitto --> ingestor --> Postgres --> API --> dashboard (8501)
+                                       |                                              |
+                                       +--> painel do Embarcados (8010) <---- botão ---+
+```
+
+## Como rodar
+
+Precisa do Docker Desktop aberto (com "Engine running" no rodapé), de uns 5 GB livres em disco e de Python instalado, só para gerar o `.env`.
+
+1. Gerar o `.env` com as senhas (só na primeira vez). Ele fica fora do git.
+   ```powershell
+   python AnteceDengue/scripts/setup_env.py
    ```
-   O `docker-compose.yml` da raiz inclui o compose do AnteceDengue e acrescenta o serviço `embarcados` (servidor e
-   painel da estação), ligado ao mesmo Mosquitto. Os tópicos não se misturam: o AnteceDengue usa
-   `antecedengue/estacoes/...` e o Embarcados usa `antecedengue/v1/...`.
-3. Abra http://localhost:8501 (dashboard do AnteceDengue) e use o botão para ir ao painel da estação.
 
-| Serviço | Porta |
+2. Subir os serviços. Para testar, use a versão sem o Airflow, que é bem mais leve:
+   ```powershell
+   docker compose up -d --build mosquitto postgres mlflow seed-mlflow ingestor sensor-sim sensor-agg api dashboard embarcados
+   ```
+   Para a apresentação, suba tudo, com o Airflow (precisa de uns 8 a 10 GB livres):
+   ```powershell
+   docker compose up -d --build
+   ```
+   O `--build` só é necessário na primeira vez ou depois de mexer no código. Nas outras vezes use `--no-build`, que sobe em poucos segundos.
+
+3. Abrir http://localhost:8501 e entrar com o usuário `g15`. A senha é o valor de `DASHBOARD_PASSWORD` no `AnteceDengue/.env`.
+
+4. Desligar quando terminar:
+   ```powershell
+   docker compose stop
+   ```
+   Para religar, use o mesmo comando do passo 2 trocando `--build` por `--no-build`.
+
+### Endereços
+
+| Endereço | O que é |
 |---|---|
-| Dashboard AnteceDengue (Streamlit) | 8501 |
-| API AnteceDengue (FastAPI) | 8000 |
-| Painel e servidor do Embarcados | 8010 (`EMBARCADOS_HOST_PORT`) |
-| Mosquitto (compartilhado) | 1883 |
-| MLflow / Airflow | 5000 / 8080 |
+| http://localhost:8501 | Dashboard do AnteceDengue (mapa, ranking, bairro, projeção 2026, sensor e modelo) |
+| http://localhost:8010 | Painel da estação do Embarcados |
+| http://localhost:8000/docs | Documentação da API |
+| http://localhost:5000 | MLflow |
+| http://localhost:8080 | Airflow (só subindo tudo; o login está em `AIRFLOW_ADMIN_USER` e `AIRFLOW_ADMIN_PASSWORD` no `.env`) |
 
-## Com a placa física (ESP32)
-A placa acha o servidor por um aviso UDP na rede local, que não sai de dentro do Docker. Para a demonstração com a
-placa, rode o servidor do Embarcados direto no PC, na porta 8010, usando o Mosquitto do compose:
+## Com a placa (ESP32)
+
+A placa encontra o servidor por um aviso enviado na rede local, e esse aviso não sai de dentro do Docker. Por isso, na demonstração com a placa, o painel do Embarcados roda direto no PC e o resto continua no Docker:
 
 ```powershell
+docker compose stop embarcados
 cd Embarcados_AnteceDengue/applications/backend
 pip install -r requirements.txt
 $env:PORT = "8010"; $env:MQTT_HOST = "localhost"; python main.py
 ```
 
-Nesse caso suba o compose sem o serviço `embarcados` (`docker compose up -d` e depois `docker compose stop embarcados`).
-O passo a passo do firmware e dos alertas está em [`Embarcados_AnteceDengue/README.md`](Embarcados_AnteceDengue/README.md).
-O `iniciar.bat` original do Embarcados continua funcionando sozinho, mas usa a porta 8000, a mesma da API do AnteceDengue.
+Placa, PC e celular precisam estar na mesma rede Wi-Fi de 2,4 GHz. Como gravar o firmware e configurar o Wi-Fi e os alertas está no [README do Embarcados](Embarcados_AnteceDengue/README.md).
 
-## Documentação de cada projeto
-- AnteceDengue (ML): [`AnteceDengue/README.md`](AnteceDengue/README.md)
-- Embarcados: [`Embarcados_AnteceDengue/README.md`](Embarcados_AnteceDengue/README.md)
+## Problemas que já aconteceram
+
+- **O Docker travou ou deu "input/output error" no build:** foi falta de espaço em disco. `docker builder prune -af` apaga o que sobrou dos builds. Também vale colocar um limite em Settings > Resources > Advanced > Disk usage limit no Docker Desktop (15 GB, por exemplo).
+- **PC lento com o Docker ligado:** os serviços usam por volta de 1,2 GB de RAM. Se faltar memória, o Windows começa a usar o disco (`pagefile.sys`). Use a versão sem o Airflow e rode `docker compose stop` ao terminar.
+- **"Não consegui falar com a API" no dashboard:** a API demora uns 30 segundos para subir. Espere e recarregue a página. `docker compose ps` mostra como está cada serviço.
+- **Porta ocupada:** as portas do AnteceDengue podem ser trocadas no `AnteceDengue/.env` (`API_HOST_PORT`, `DASHBOARD_HOST_PORT`, `AIRFLOW_HOST_PORT`...). O painel do Embarcados tem que continuar na 8010, porque é esse o endereço que o botão do dashboard abre.
+
+## Estrutura
+
+```
+Projetos6_Antecedengue/
+├── docker-compose.yml          sobe as duas partes juntas
+├── AnteceDengue/               Machine Learning e MLOps
+│   ├── app/                    dashboard Streamlit (onde fica o botão para o Embarcados)
+│   ├── api/                    API FastAPI
+│   ├── src/                    dados, features, treino e inferência
+│   ├── dags/                   DAGs do Airflow
+│   ├── notebooks/              EDA
+│   ├── models/, reports/       modelo final, métricas e figuras
+│   └── docker-compose.yml
+└── Embarcados_AnteceDengue/    Sistemas Embarcados
+    ├── esp32-esp8266/          firmware do ESP32 (FreeRTOS, PlatformIO, Wokwi)
+    ├── applications/           servidor FastAPI + SQLite e painel web
+    ├── schematics/             circuito e ligações
+    └── docs/                   relatório, protocolo MQTT e evidências
+```
+
+Cada parte tem o próprio README, com os detalhes:
+- [AnteceDengue/README.md](AnteceDengue/README.md): dados, modelo, experimentos, API e Airflow
+- [Embarcados_AnteceDengue/README.md](Embarcados_AnteceDengue/README.md): hardware, firmware, IPv6 e alertas
+
+## Testes
+
+```powershell
+cd AnteceDengue; pytest
+```
+```powershell
+cd Embarcados_AnteceDengue/applications/backend; pytest -q
+```
+
+## Equipe
+
+| Nome | GitHub |
+|---|---|
+| Artur Souto Maior | [ArturSouto](https://github.com/ArturSouto) |
+| Caio Fonseca | [caiofoonseca](https://github.com/caiofoonseca) |
+| Eduardo Roma | [Duduroma](https://github.com/Duduroma) |
+| Erick Belo | [7RICK0](https://github.com/7RICK0) |
+| Guilherme Alencar | [GuilhermeAlencar22](https://github.com/GuilhermeAlencar22) |
+| Lui Manso | [luivazmanso7](https://github.com/luivazmanso7) |
+| Rodrigo Leal | [Rodrigo1m](https://github.com/Rodrigo1m) |
+
+Site do projeto: https://sites.google.com/cesar.school/g15antecedengue?usp=sharing
+
+Dados de casos: Portal de Dados Abertos do Recife (ODbL). Clima: InfoDengue e [Open-Meteo.com](https://open-meteo.com/) (uso não comercial). O índice de risco serve para ordenar os bairros, não é probabilidade de surto nem diagnóstico.
