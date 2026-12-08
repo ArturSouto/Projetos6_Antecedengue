@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AnteceDengue – Painel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%233ecf8e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand">🦟 AnteceDengue <small>painel das estações</small></div>
+  <select id="sel" aria-label="Estação" hidden></select><span id="one" class="one"></span>
+  <span id="st" class="pill"><i></i><span>–</span></span>
+  <span id="ip" class="pill" title="Versão de IP entre o servidor e o broker MQTT"><i></i><span>IP…</span></span>
+  <button id="ap" class="sec ap" onclick="toggleApres()">Modo apresentação</button>
+  <span id="ws" class="pill" title="Atualização em tempo real (WebSocket)"><i></i><span>conectando</span></span>
+</div></header>
+
+<div class="wrap">
+<div class="layout">
+  <aside class="side" aria-label="Semáforo de risco">
+    <div class="lights" aria-hidden="true"><i id="lr" class="r"></i><i id="ly" class="y"></i><i id="lg" class="g"></i></div>
+    <div class="poste" aria-hidden="true"></div>
+    <div class="nivel" id="nv">–</div>
+    <div class="act"><button id="ab" class="big" onclick="toggleAtivo()" disabled>Ativar estação</button><small id="abs"></small></div>
+  </aside>
+  <div class="content">
+  <section id="risk" class="risk" aria-live="polite">
+    <div>
+      <h2 id="rt">Aguardando dados</h2>
+      <p id="rp">Nenhuma leitura recebida ainda.</p>
+      <div class="rule">Vermelho: chuva acima do limite ou temperatura ≥ <span class="tAl">35</span> °C · Amarelo: chovendo ou temperatura ≥ <span class="tAt">32</span> °C · Verde: sem chuva e temperatura normal</div>
+    </div>
+  </section>
+
+  <section class="gauges">
+    <div class="card gauge"><h3>Temperatura</h3><div class="g" id="gT"></div><div class="gsub" id="gTs"></div></div>
+    <div class="card gauge"><h3>Umidade do ar</h3><div class="g" id="gH"></div><div class="gsub" id="gHs"></div></div>
+    <div class="card gauge"><h3>Chuva na última leitura</h3><div class="g" id="gR"></div><div class="gsub" id="gRs"></div></div>
+    <div class="card gauge"><h3>Clima para o mosquito</h3><div class="g" id="gI"></div><div class="gsub" id="gIs"></div></div>
+  </section>
+
+
+  <div class="periodo" role="group" aria-label="Período dos gráficos">
+    <span>Período:</span><button data-min="5">5 min</button><button data-min="30">30 min</button><button data-min="60" class="sel">1 h</button><button data-min="1440">24 h</button><button data-min="10080">7 dias</button><button data-min="0">Tudo (30 dias)</button>
+    <a class="csv" href="#" onclick="baixarCsv(event)" title="Planilha com todas as leituras guardadas">⬇ Baixar dados (CSV)</a>
+    <small>Zoom: roda do mouse ou dois dedos · toque ou passe o mouse para ver o valor</small>
+  </div>
+  <div class="main">
+      <section class="card"><h3>Índice de clima favorável ao mosquito</h3>
+        <p class="cap">Junta temperatura (40%), chuva da última hora (40%) e umidade (20%) numa nota de 0 a 100. É um indicador didático do projeto, não um modelo científico validado.</p>
+        <div class="ch" id="cI"></div></section>
+      <div class="two">
+        <section class="card"><h3>Temperatura</h3><div class="ch" id="cT"></div></section>
+        <section class="card"><h3>Umidade do ar</h3><div class="ch" id="cH"></div></section>
+      </div>
+      <section class="card"><h3>Chuva</h3>
+        <p class="cap">Quanto choveu em cada leitura. Na faixa vermelha (chuva forte, acima do limite) o semáforo fica vermelho.</p>
+        <div class="ch" id="cR"></div></section>
+      <section class="card legenda"><h3>Como ler este painel</h3>
+        <dl>
+          <dt>Semáforo</dt><dd><b class="z0">Verde</b>: sem chuva e temperatura normal. <b class="z1">Amarelo</b>: está chovendo ou a temperatura passou de <span class="tAt">32</span> °C. <b class="z2">Vermelho</b>: chuva forte (acima do limite) ou temperatura de <span class="tAl">35</span> °C ou mais. Amarelo piscando: o sensor parou de responder.</dd>
+          <dt>Por que chuva e calor?</dt><dd>A chuva enche potes, pneus e calhas, e é ali que o mosquito põe os ovos. O calor faz o ovo virar mosquito mais rápido. Por isso o alerta vem antes dos casos de dengue aparecerem.</dd>
+          <dt>Clima para o mosquito</dt><dd>Nota de 0 a 100 que junta temperatura, chuva da última hora e umidade. Quanto mais alta, melhor o tempo está para o mosquito se reproduzir. É uma conta do projeto para facilitar a leitura, não um modelo científico.</dd>
+          <dt>Chuva</dt><dd>Na apresentação a chuva é simulada por um botão giratório (potenciômetro): quanto mais girado, mais milímetros. O limite de chuva forte pode ser mudado em Configurações.</dd>
+        </dl>
+      </section>
+  </div>
+  <details class="card" id="cfgbox">
+    <summary>⚙️ Configurações da placa</summary>
+    <div class="cfg">
+      <div class="box"><label for="iv">Intervalo entre leituras</label>
+        <div class="row"><input id="iv" type="number" min="2" max="3600" value="10"><button onclick="sendIv()">Aplicar</button></div><p>Em segundos (2 a 3600).</p></div>
+      <div class="box"><label for="ra">Limite de alerta de chuva</label>
+        <div class="row"><input id="ra" type="number" min="0" step="0.5" value="10"><button onclick="sendRa()">Aplicar</button></div><p>Em mm por leitura. Acima disso o semáforo fica vermelho.</p></div>
+      <div class="box"><label>Reiniciar a placa</label>
+        <div class="row"><button class="danger" id="rb" onclick="restart()">Reiniciar</button></div><p>Fica alguns segundos offline e volta com intervalo e limiar padrão (ativada ou desativada, como estava).</p></div>
+      <div class="box"><label>Avisos no celular</label>
+        <div class="row"><button class="sec" onclick="testNotify()">Mandar aviso de teste</button></div><p id="nt">Verificando…</p></div>
+    </div>
+  </details>
+  </div>
+  <aside class="right">
+      <section class="card"><h3>Saúde da estação</h3>
+        <ul class="parts" id="parts"><li class="empty">Aguardando a primeira leitura…</li></ul>
+        <div class="facts">
+          <div><span>Ligada há</span><b id="fu">–</b></div>
+          <div><span>Última leitura</span><b id="fl">–</b></div>
+          <div><span>Lê a cada</span><b id="fi">–</b></div>
+          <div><span>Limite de chuva</span><b id="fr">–</b></div>
+          <div title="Tempo entre a placa medir e o servidor receber (média das últimas 30 leituras)"><span>Atraso da mensagem</span><b id="fa">–</b></div>
+          <div title="Leituras que a placa fez e não chegaram, na última hora"><span>Leituras perdidas</span><b id="fp">–</b></div>
+        </div>
+      </section>
+      <section class="card"><h3>O que aconteceu</h3><ul class="events" id="ev"><li class="empty">Nada ainda.</li></ul></section>
+  </aside>
+</div>
+  <footer>Dados ao vivo: placa → MQTT → servidor → este painel. Passe o mouse nos gráficos para ver cada leitura.</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/static/vendor/echarts.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

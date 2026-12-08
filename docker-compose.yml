@@ -1,0 +1,22 @@
+include:
+  - path: AnteceDengue/docker-compose.yml
+
+services:
+  embarcados:
+    build:
+      context: Embarcados_AnteceDengue
+      dockerfile: applications/backend/Dockerfile
+    environment:
+      MQTT_HOST: mosquitto
+    ports:
+      - "${EMBARCADOS_HOST_PORT:-8010}:8000"
+    volumes:
+      - embarcados-data:/data
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks: [dados]
+    restart: unless-stopped
+
+volumes:
+  embarcados-data:
