@@ -2,7 +2,7 @@ x-app: &app
   build:
     context: .
     dockerfile: Dockerfile
-  image: antecedengue-app:latest
+  image: projetos6-antecedengue-app:latest
   restart: unless-stopped
 
 x-db-url: &db-url postgresql://${POSTGRES_USER:-antecedengue}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/${POSTGRES_DB:-antecedengue}
@@ -11,7 +11,7 @@ x-airflow: &airflow
   build:
     context: .
     dockerfile: Dockerfile.airflow
-  image: antecedengue-airflow:latest
+  image: projetos6-antecedengue-airflow:latest
   restart: unless-stopped
   environment: &airflow-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor

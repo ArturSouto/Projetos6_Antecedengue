@@ -8,10 +8,23 @@ Projeto 6 da CESAR School (2026.2). Aqui estão juntos os dois trabalhos do Ante
 A primeira tela é o dashboard do AnteceDengue. Logo abaixo do cabeçalho tem o botão "Ir para o painel da estação IoT (Sistemas Embarcados)", que abre o painel da estação em outra aba. No painel do Embarcados, o botão "Voltar ao AnteceDengue (ML)" traz de volta para o dashboard. O login do dashboard fica lembrado por 8 horas, então dá para ir e voltar sem digitar a senha de novo.
 
 ```
-ESP32 / estação simulada --MQTT--> Mosquitto --> ingestor --> Postgres --> API --> dashboard (8501)
-                                       |                                              |
-                                       +--> painel do Embarcados (8010) <-- botões --+
+Parte de ML (é o que alimenta o pipeline e o modelo)
+  estação simulada (Open-Meteo) --MQTT antecedengue/estacoes/<id>/leituras--> Mosquitto
+      --> ingestor --> Postgres --> API --> dashboard (8501)
+
+Parte de Embarcados (só o painel da estação)
+  ESP32 --MQTT antecedengue/v1/<id>/telemetry--> Mosquitto
+      --> servidor do Embarcados (SQLite) --> painel (8010)
+
+dashboard (8501) <---- botões de ida e volta ----> painel (8010)
 ```
+
+As duas partes usam o mesmo Mosquitto, mas o ingestor do ML só assina `antecedengue/estacoes/+/leituras`. As leituras do ESP32 (`antecedengue/v1/<id>/telemetry`) não entram no Postgres do ML nem no modelo; isso foi decisão do professor de ML. O modelo é alimentado pela estação simulada com dados da Open-Meteo. As duas telas só se ligam pelos botões.
+
+### De onde vem cada pasta
+
+- `AnteceDengue/` é uma cópia do repositório de ML tirada em 08/12/2026 (commit `0cb99fb`). O repositório oficial, que continua sendo atualizado, é https://github.com/caiofoonseca/AnteceDengue. Nesta cópia foram acrescentados só o botão para o Embarcados, o login lembrado por 8 horas e nomes próprios para as imagens Docker.
+- `Embarcados_AnteceDengue/` é uma cópia do repositório do Erick, https://github.com/7RICK0/Embarcados_AnteceDengue (commit `58222f8`), onde está todo o histórico de desenvolvimento do embarcados. Nesta cópia foi acrescentado só o botão de voltar ao dashboard.
 
 ## Como rodar
 
@@ -136,5 +149,9 @@ cd Embarcados_AnteceDengue/applications/backend; pytest -q
 | Rodrigo Leal | [Rodrigo1m](https://github.com/Rodrigo1m) |
 
 Site do projeto: https://sites.google.com/cesar.school/g15antecedengue?usp=sharing
+
+## Licença
+
+O código está sob a licença MIT ([LICENSE](LICENSE)), a mesma do repositório de ML. O código do embarcados veio do repositório do Erick, https://github.com/7RICK0/Embarcados_AnteceDengue, onde está o histórico de commits dessa parte. O histórico da parte de ML está em https://github.com/caiofoonseca/AnteceDengue.
 
 Dados de casos: Portal de Dados Abertos do Recife (ODbL). Clima: InfoDengue e [Open-Meteo.com](https://open-meteo.com/) (uso não comercial). O índice de risco serve para ordenar os bairros, não é probabilidade de surto nem diagnóstico.
